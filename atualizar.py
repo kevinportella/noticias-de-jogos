@@ -65,7 +65,7 @@ COMUNS = set("""jogo jogos game games playstation ps4 ps5 nintendo switch pc ste
 ganha recebe traz lancado lancamento trailer data gratis lista todos dia ano janeiro fevereiro marco abril maio junho
 julho agosto setembro outubro novembro dezembro hoje feliz milhoes copias vendidas vendido marca oferta ofertas
 promocao menos r celebra celebrar chegada recompensa recompensas especial especiais atualizacao revela pode rumor tera
-resgate conta store epic versao oficial indie indies brasileiro brasileiros brasileira brasileiras br 2026 2027 2028 1 2 3 4 5 6 7 8 9 10""".split())
+resgate conta store epic versao oficial brasil indie indies brasileiro brasileiros brasileira brasileiras br 2026 2027 2028 1 2 3 4 5 6 7 8 9 10""".split())
 ROMANOS = {"ii": "2", "iii": "3", "iv": "4", "vi": "6", "vii": "7", "viii": "8"}
 
 

@@ -53,6 +53,8 @@ class Teste(unittest.TestCase):
                    "Jogadores descobrem pistas de possíveis expansões de GTA VI",
                    "Pokémon TCG Live terá recompensas especiais para celebrar a chegada de 2027",
                    "Marvel Rivals celebra chegada de 2027 com novas skins e recompensa exclusiva",
+                   "Melhores Jogos de 2026 – PSX Brasil",
+                   "Brasilcore: 5 jogos que transformam a cultura brasileira em videogame em 2026",
                    "Danganronpa 2×2 será lançado para Switch 2 e Switch em janeiro de 2027"]
         self.assertEqual(len(titulos), self.grupos(*titulos))
 
