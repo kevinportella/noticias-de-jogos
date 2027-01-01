@@ -38,11 +38,23 @@ class Teste(unittest.TestCase):
         self.assertEqual(1, self.grupos(
             "Killzone 3 ganha port não oficial para PC feito por fã",
             "Exclusivo do PS3, Killzone 3 ganha versão não oficial para PC com suporte a 120 FPS"))
+        self.assertEqual(1, self.grupos(
+            "Feliz ano novo! Payday 3 está grátis na Epic Games Store",
+            "Jogo PAYDAY 3 de graça hoje – resgate em sua conta!"))
+        self.assertEqual(1, self.grupos(
+            "Alan Wake 3? Diretor da Remedy dá pistas sobre novo jogo da franquia",
+            "Remedy praticamente confirma um novo Alan Wake em entrevista"))
 
     def test_nao_junta_noticias_diferentes(self):
         titulos = ["Ithaca é anunciado para Nintendo Switch 2", "HellHeart Breaker é anunciado para Nintendo Switch",
                    "Brave Eduardo é anunciado para Nintendo Switch", "Titan Quest II chega ao PS5 em janeiro de 2027",
                    "Forza Horizon 6 chega ao PS5 em janeiro de 2027", "GTA VI já teria vendido mais de 65 milhões de cópias",
+                   "Meccha Chameleon ultrapassa a marca de 22 milhões de cópias vendidas",
+                   "Jogadores descobrem pistas de possíveis expansões de GTA VI",
+                   "Ofertas da Steam: veja 15 jogos por menos de R$ 60",
+                   "Jogos de PlayStation em oferta por menos de R$ 45 na Promoção de Férias",
+                   "Pokémon TCG Live terá recompensas especiais para celebrar a chegada de 2027",
+                   "Marvel Rivals celebra chegada de 2027 com novas skins e recompensa exclusiva",
                    "Danganronpa 2×2 será lançado para Switch 2 e Switch em janeiro de 2027"]
         self.assertEqual(len(titulos), self.grupos(*titulos))
 
@@ -53,6 +65,8 @@ class Teste(unittest.TestCase):
         self.assertEqual("Multiplataforma", p("Novo trailer", ["Nintendo", "PC Games"], None))
         self.assertIsNone(p("Game Pass recebe 5 jogos", ["Xbox"], None))
         self.assertIsNone(p("Novo jogo para Android", ["Games"], None))
+        self.assertIsNone(p("Pokémon Masters EX recebe nova dupla", ["Mobile", "Pokémon"], "Switch"))
+        self.assertEqual("Switch", p("Pokémon Champions celebra", ["Mobile", "Switch"], "Switch"))
 
     def test_marcas(self):
         self.assertEqual(["Rumor"], a.marcas_de("GTA VI já teria vendido 65 milhões", "", ""))

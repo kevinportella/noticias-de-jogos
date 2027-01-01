@@ -16,7 +16,7 @@ DADOS = RAIZ / "noticias.json"
 BRASILIA = ZoneInfo("America/Sao_Paulo")
 GUARDAR = timedelta(days=5)
 JANELA_REPETIDA = timedelta(hours=72)
-JANELA_DESTAQUE = timedelta(hours=36)
+JANELA_DESTAQUE = timedelta(hours=48)
 MAX_NOTICIAS = 40
 MAX_BYTES = 5_000_000
 
@@ -52,7 +52,9 @@ diz the of and""".split())
 # Aparecem em muitos títulos: contam pouco para dizer que duas notícias são a mesma.
 COMUNS = set("""jogo jogos game games playstation ps4 ps5 nintendo switch pc steam xbox sony anunciado anuncia chega
 ganha recebe traz lancado lancamento trailer data gratis lista todos dia ano janeiro fevereiro marco abril maio junho
-julho agosto setembro outubro novembro dezembro 2026 2027 2028 1 2 3 4 5 6 7 8 9 10""".split())
+julho agosto setembro outubro novembro dezembro hoje feliz milhoes copias vendidas vendido marca oferta ofertas
+promocao menos r celebra celebrar chegada recompensa recompensas especial especiais atualizacao revela pode rumor tera
+resgate conta store epic versao oficial 2026 2027 2028 1 2 3 4 5 6 7 8 9 10""".split())
 ROMANOS = {"ii": "2", "iii": "3", "iv": "4", "vi": "6", "vii": "7", "viii": "8"}
 
 
@@ -68,6 +70,7 @@ def texto_puro(marcado):
 
 def resumo_de(descricao, titulo):
     t = texto_puro(descricao)
+    t = re.sub(r"^MeuPlayStation \| .{0,60}?no Brasil\s*", "", t)  # assinatura que o site põe em todo trecho
     t = re.split(r"\b(?:O post|O conteúdo|The post)\b.{0,300}?\b(?:apareceu primeiro|appeared first)\b", t)[0]
     t = re.sub(r"(Continue lendo|Leia mais|Continue reading).{0,5}$|\[(…|\.\.\.|&hellip;)\]$", "", t).strip()
     if t.startswith("O texto abaixo foi publicado") or limpo(t) == limpo(titulo):
@@ -85,9 +88,10 @@ def plataforma_de(titulo, categorias, padrao):
         return min(achados, key=achados.get)
     if re.search(FORA, t):
         return None
-    if padrao:
-        return padrao
     c = limpo(" | ".join(categorias))
+    if padrao:
+        so_celular = re.search(FORA, c) and not any(re.search(r, c) for r in PLATAFORMAS.values())
+        return None if so_celular else padrao
     nas_categorias = [p for p, r in PLATAFORMAS.items() if re.search(r, c)]
     if len(nas_categorias) == 1:
         return nas_categorias[0]
@@ -146,25 +150,32 @@ def baixar(url):
 
 
 def palavras(titulo):
-    t = limpo(titulo)
-    t = re.sub(r"playstation plus|ps plus", "pplus", t)
-    t = re.sub(r"playstation (\d)", r"ps\1", t)
-    pesos = {}
-    for p in re.findall(r"[a-z0-9]+", t):
+    """Peso de cada palavra do título e quais são nomes próprios (escritas com maiúscula)."""
+    t = re.sub(r"playstation plus|ps plus", "Pplus", titulo, flags=re.I)
+    t = re.sub(r"playstation (\d)", r"PS\1", t, flags=re.I)
+    t = re.sub(r"de graça", "grátis", t, flags=re.I)
+    pesos, nomes = {}, set()
+    for original in re.findall(r"\w+", t):
+        p = limpo(original)
         p = ROMANOS.get(p, p)
-        if p not in VAZIAS:
-            pesos[p if p in COMUNS else p[:5]] = 0.3 if p in COMUNS else 1.0
-    return pesos
+        if p in VAZIAS:
+            continue
+        chave = p if p in COMUNS else p[:5]
+        pesos[chave] = 0.3 if p in COMUNS else 1.0
+        if chave == p[:5] and p not in COMUNS and original[0].isupper():
+            nomes.add(chave)
+    return pesos, nomes
 
 
 def mesma_noticia(a, b):
-    """Parecidas quando dividem quase metade do peso do título mais curto e ao menos duas palavras próprias."""
-    iguais = a.keys() & b.keys()
-    fortes = sum(1 for p in iguais if a[p] == 1)
+    """Dividem um nome próprio e boa parte do peso do título mais curto."""
+    (pa, na), (pb, nb) = a, b
+    iguais = pa.keys() & pb.keys()
     if "pplus" in iguais and any(limpo(m) in iguais for m in MESES):
         return True  # a lista mensal da PS Plus sai em todos os sites com títulos bem diferentes
-    menor = min(sum(a.values()), sum(b.values()))
-    return fortes >= 2 and sum(a[p] for p in iguais) >= 0.45 * menor
+    if not na & nb:
+        return False
+    return sum(pa[p] for p in iguais) >= 0.4 * min(sum(pa.values()), sum(pb.values()))
 
 
 def agrupar(noticias):
@@ -223,7 +234,7 @@ def pagina(grupos, agora):
     destaque = max(recentes, key=lambda g: (len(g["sites"]), g["data"]))
     resto = [g for g in grupos if g is not destaque][:MAX_NOTICIAS - 1]
     d = agora.astimezone(BRASILIA)
-    atualizado = f"{DIAS[d.weekday()]}, {quando(agora.isoformat())}"
+    atualizado = f"{DIAS[d.weekday()].lower()}, {quando(agora.isoformat())}"
     corpo = "\n".join([artigo(destaque, True), *map(artigo, resto)])
     return (RAIZ / "modelo.html").read_text("utf-8").replace("{{atualizado}}", atualizado).replace("{{noticias}}", corpo)
 
