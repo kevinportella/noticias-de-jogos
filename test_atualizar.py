@@ -1,0 +1,78 @@
+import unittest
+from datetime import datetime, timezone
+
+import atualizar as a
+
+AGORA = datetime(2027, 1, 1, 18, tzinfo=timezone.utc)
+
+
+def feed(titulo, link="https://x.com/1", desc="Resumo.", cats=("Games",), corpo="", data="Fri, 01 Jan 2027 12:00:00 +0000"):
+    e = a.html.escape
+    c = "".join(f"<category>{e(x)}</category>" for x in cats)
+    return (f'<rss xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><item><title>{e(titulo)}</title>'
+            f"<link>{e(link)}</link><pubDate>{data}</pubDate>{c}<description>{e(desc)}</description>"
+            f"<content:encoded>{e(corpo)}</content:encoded></item></channel></rss>").encode()
+
+
+def noticia(titulo, fonte, hora=12):
+    return {**a.ler_feed(feed(titulo, f"https://x.com/{fonte}/{hash(titulo)}", data=f"Fri, 01 Jan 2027 {hora}:00:00 +0000"),
+                         fonte, "PlayStation", AGORA)[0]}
+
+
+class Teste(unittest.TestCase):
+    def grupos(self, *titulos):
+        return len(a.agrupar([noticia(t, f"site{i}") for i, t in enumerate(titulos)]))
+
+    def test_junta_a_mesma_noticia(self):
+        self.assertEqual(1, self.grupos(
+            "PlayStation Plus de janeiro recebe Ghost of Yotei: Legends e mais 3 jogos; veja lista",
+            "PS Plus Janeiro de 2027: Sony começa o ano com 4 jogos!",
+            "PS Plus de janeiro inclui Ghost of Yōtei Legends, Kena e mais dois jogos",
+            "PS Plus Essential Janeiro de 2027: anúncio oficial dos jogos"))
+        self.assertEqual(1, self.grupos(
+            "Sony atualiza política de privacidade do PlayStation para treinar IA com dados pessoais dos usuários",
+            "Novo termo do PS5 permite Sony coletar dados para treinar IA",
+            "PlayStation poderá usar dados de jogadores para treinar IA",
+            "PlayStation treina IA com dados de jogadores, empresa avisa em e-mails",
+            "Política de privacidade atualizada do PlayStation 5 permite dados pessoais para treinamento de IA"))
+        self.assertEqual(1, self.grupos(
+            "Killzone 3 ganha port não oficial para PC feito por fã",
+            "Exclusivo do PS3, Killzone 3 ganha versão não oficial para PC com suporte a 120 FPS"))
+
+    def test_nao_junta_noticias_diferentes(self):
+        titulos = ["Ithaca é anunciado para Nintendo Switch 2", "HellHeart Breaker é anunciado para Nintendo Switch",
+                   "Brave Eduardo é anunciado para Nintendo Switch", "Titan Quest II chega ao PS5 em janeiro de 2027",
+                   "Forza Horizon 6 chega ao PS5 em janeiro de 2027", "GTA VI já teria vendido mais de 65 milhões de cópias",
+                   "Danganronpa 2×2 será lançado para Switch 2 e Switch em janeiro de 2027"]
+        self.assertEqual(len(titulos), self.grupos(*titulos))
+
+    def test_plataforma(self):
+        p = a.plataforma_de
+        self.assertEqual("Steam Deck", p("Valve revela os mais jogados no Steam Deck", [], None))
+        self.assertEqual("PC", p("Killzone 3 ganha port para PC", [], "PlayStation"))
+        self.assertEqual("Multiplataforma", p("Novo trailer", ["Nintendo", "PC Games"], None))
+        self.assertIsNone(p("Game Pass recebe 5 jogos", ["Xbox"], None))
+        self.assertIsNone(p("Novo jogo para Android", ["Games"], None))
+
+    def test_marcas(self):
+        self.assertEqual(["Rumor"], a.marcas_de("GTA VI já teria vendido 65 milhões", "", ""))
+        self.assertEqual(["Vazamento", "Bloomberg"], a.marcas_de("KOTOR quase saiu do TGA após vazamento", "", "Segundo a Bloomberg"))
+        self.assertEqual(["Recomp"], a.marcas_de("Killzone 3 no PC", "", "usa recompilação estática; recompilar o código"))
+
+    def test_resumo_e_filtros(self):
+        d = '<p>Um texto.</p><p>O post <a href="x">Y</a> apareceu primeiro em Z.</p>'
+        self.assertEqual("Um texto.", a.resumo_de(d, "T"))
+        self.assertEqual([], a.ler_feed(feed("Placa nova", cats=["Hardware"]), "Adrenaline", None, AGORA))
+        self.assertEqual([], a.ler_feed(feed("Golpe", link="javascript:alert(1)"), "x", "Switch", AGORA))
+
+    def test_pagina_escapa_html_e_destaca_mais_sites(self):
+        ns = [noticia("<script>alert(1)</script> jogo novo", "s1", 17), noticia("Zelda Aurora revelado hoje", "s2", 11),
+              noticia("Zelda Aurora revelado em evento", "s3", 10)]
+        saida = a.pagina(a.agrupar(ns), AGORA)
+        self.assertNotIn("<script>alert", saida)
+        self.assertRegex(saida, r'class="destaque"><a[^>]+>Zelda Aurora')
+        self.assertIn("Em 2 sites", saida)
+
+
+if __name__ == "__main__":
+    unittest.main()

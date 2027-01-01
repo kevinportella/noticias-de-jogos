@@ -1,0 +1,255 @@
+"""Lê os feeds RSS, agrupa notícias repetidas e gera publico/index.html. Só biblioteca padrão."""
+import html
+import json
+import re
+import sys
+import unicodedata
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+RAIZ = Path(__file__).parent
+DADOS = RAIZ / "noticias.json"
+BRASILIA = ZoneInfo("America/Sao_Paulo")
+GUARDAR = timedelta(days=5)
+JANELA_REPETIDA = timedelta(hours=72)
+JANELA_DESTAQUE = timedelta(hours=36)
+MAX_NOTICIAS = 40
+MAX_BYTES = 5_000_000
+
+# nome: (feed, plataforma padrão ou None)
+FONTES = {
+    "MeuPlayStation": ("https://meups.com.br/feed/", "PlayStation"),
+    "PSX Brasil": ("https://psxbrasil.com.br/feed/", "PlayStation"),
+    "PlayStation.Blog": ("https://blog.br.playstation.com/feed/", "PlayStation"),
+    "Nintendo Blast": ("https://www.nintendoblast.com.br/feeds/posts/default?alt=rss", "Switch"),
+    "Universo Nintendo": ("https://universonintendo.com/feed/", "Switch"),
+    "Flow Games": ("https://flowgames.gg/feed/", None),
+    "Adrenaline": ("https://www.adrenaline.com.br/feed/", None),
+}
+PLATAFORMAS = {
+    "Steam Deck": r"steam deck",
+    "PlayStation": r"playstation|ps ?[456]\b|ps plus|state of play",
+    "Switch": r"switch|nintendo",
+    "PC": r"\bpc\b|steam\b|epic games|windows|geforce",
+}
+FORA = r"xbox|game pass|android|\bios\b|iphone|mobile|celular"
+MARCAS = {
+    "Vazamento": r"\bvaz(a|am|ou|aram|ad[oa]s?|amentos?)\b|\bleaks?\b",
+    "Rumor": r"\brumor(es)?\b|\bsupost[oa]s?\b|\bsupostamente\b|\bteriam?\b|\bestariam?\b",
+    "Recomp": r"\brecomp\b|\brecompila",
+    "Bloomberg": r"\bbloomberg\b",
+}
+MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
+DIAS = "Segunda-feira Terça-feira Quarta-feira Quinta-feira Sexta-feira Sábado Domingo".split()
+
+VAZIAS = set("""a o as os um uma de do da dos das em no na nos nas e ou que com para por pelo pela ao aos se sua seu
+seus suas mais ja nao ser sera foi tem ter esta este isso como sobre ate apos entre novo nova novos novas veja confira
+diz the of and""".split())
+# Aparecem em muitos títulos: contam pouco para dizer que duas notícias são a mesma.
+COMUNS = set("""jogo jogos game games playstation ps4 ps5 nintendo switch pc steam xbox sony anunciado anuncia chega
+ganha recebe traz lancado lancamento trailer data gratis lista todos dia ano janeiro fevereiro marco abril maio junho
+julho agosto setembro outubro novembro dezembro 2026 2027 2028 1 2 3 4 5 6 7 8 9 10""".split())
+ROMANOS = {"ii": "2", "iii": "3", "iv": "4", "vi": "6", "vii": "7", "viii": "8"}
+
+
+def limpo(texto):
+    sem_acento = unicodedata.normalize("NFKD", texto.lower())
+    return "".join(c for c in sem_acento if not unicodedata.combining(c))
+
+
+def texto_puro(marcado):
+    sem_tags = re.sub(r"<(script|style)\b.*?</\1>|<[^>]+>", " ", marcado or "", flags=re.S | re.I)
+    return re.sub(r"\s+", " ", html.unescape(sem_tags)).strip()
+
+
+def resumo_de(descricao, titulo):
+    t = texto_puro(descricao)
+    t = re.split(r"\b(?:O post|O conteúdo|The post)\b.{0,300}?\b(?:apareceu primeiro|appeared first)\b", t)[0]
+    t = re.sub(r"(Continue lendo|Leia mais|Continue reading).{0,5}$|\[(…|\.\.\.|&hellip;)\]$", "", t).strip()
+    if t.startswith("O texto abaixo foi publicado") or limpo(t) == limpo(titulo):
+        return ""
+    return t if len(t) <= 220 else t[:220].rsplit(" ", 1)[0].rstrip(",;:.") + "…"
+
+
+def plataforma_de(titulo, categorias, padrao):
+    """Plataforma da notícia, ou None quando é só de Xbox ou celular."""
+    t = limpo(titulo)
+    achados = {p: m.start() for p, r in PLATAFORMAS.items() if (m := re.search(r, t))}
+    if "Steam Deck" in achados:
+        return "Steam Deck"
+    if achados:
+        return min(achados, key=achados.get)
+    if re.search(FORA, t):
+        return None
+    if padrao:
+        return padrao
+    c = limpo(" | ".join(categorias))
+    nas_categorias = [p for p, r in PLATAFORMAS.items() if re.search(r, c)]
+    if len(nas_categorias) == 1:
+        return nas_categorias[0]
+    if not nas_categorias and re.search(FORA, c):
+        return None
+    return "Multiplataforma"
+
+
+def marcas_de(titulo, resumo, corpo):
+    curto, longo = limpo(f"{titulo} {resumo}"), limpo(corpo)
+    marcas = [m for m, r in MARCAS.items() if re.search(r, curto)]
+    # No corpo, só termos que não geram engano; "teria" aparece em qualquer texto longo.
+    if "Recomp" not in marcas and len(re.findall(MARCAS["Recomp"], longo)) >= 2:
+        marcas.append("Recomp")
+    if "Bloomberg" not in marcas and re.search(MARCAS["Bloomberg"], longo):
+        marcas.append("Bloomberg")
+    return marcas
+
+
+def ler_feed(xml, fonte, padrao, agora):
+    noticias = []
+    for item in ET.fromstring(xml).iter("item"):
+        titulo = texto_puro(item.findtext("title"))
+        url = (item.findtext("link") or "").strip()
+        categorias = [c.text or "" for c in item.findall("category")]
+        if not titulo or not re.match(r"https?://", url):
+            continue
+        if padrao is None and not any(re.search(r"\bgames?\b|\bjogos?\b", limpo(c)) for c in categorias):
+            continue  # Adrenaline e Flow Games também publicam tecnologia e outros assuntos
+        try:
+            data = parsedate_to_datetime(item.findtext("pubDate")).astimezone(timezone.utc)
+        except (TypeError, ValueError):
+            continue
+        plataforma = plataforma_de(titulo, categorias, padrao)
+        if plataforma is None or data < agora - GUARDAR:
+            continue
+        corpo = texto_puro(item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded"))
+        resumo = resumo_de(item.findtext("description"), titulo)
+        noticias.append({
+            "fonte": fonte, "titulo": titulo, "url": url, "data": min(data, agora).isoformat(),
+            "visto": agora.isoformat(), "resumo": resumo, "plataforma": plataforma,
+            "marcas": marcas_de(titulo, resumo, corpo),
+        })
+    return noticias
+
+
+def baixar(url):
+    pedido = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (compatible; noticias-de-jogos; leitor de RSS)",
+        "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.5"})
+    with urllib.request.urlopen(pedido, timeout=30) as resposta:
+        corpo = resposta.read(MAX_BYTES + 1)
+    if len(corpo) > MAX_BYTES:
+        raise ValueError("feed grande demais")
+    return corpo
+
+
+def palavras(titulo):
+    t = limpo(titulo)
+    t = re.sub(r"playstation plus|ps plus", "pplus", t)
+    t = re.sub(r"playstation (\d)", r"ps\1", t)
+    pesos = {}
+    for p in re.findall(r"[a-z0-9]+", t):
+        p = ROMANOS.get(p, p)
+        if p not in VAZIAS:
+            pesos[p if p in COMUNS else p[:5]] = 0.3 if p in COMUNS else 1.0
+    return pesos
+
+
+def mesma_noticia(a, b):
+    """Parecidas quando dividem quase metade do peso do título mais curto e ao menos duas palavras próprias."""
+    iguais = a.keys() & b.keys()
+    fortes = sum(1 for p in iguais if a[p] == 1)
+    if "pplus" in iguais and any(limpo(m) in iguais for m in MESES):
+        return True  # a lista mensal da PS Plus sai em todos os sites com títulos bem diferentes
+    menor = min(sum(a.values()), sum(b.values()))
+    return fortes >= 2 and sum(a[p] for p in iguais) >= 0.45 * menor
+
+
+def agrupar(noticias):
+    grupos = []
+    for n in sorted(noticias, key=lambda n: n["data"]):
+        p, data = palavras(n["titulo"]), datetime.fromisoformat(n["data"])
+        for g in grupos:
+            if data - g["inicio"] <= JANELA_REPETIDA and any(mesma_noticia(p, q) for q in g["palavras"]):
+                g["itens"].append(n)
+                g["palavras"].append(p)
+                break
+        else:
+            grupos.append({"itens": [n], "palavras": [p], "inicio": data})
+    prontos = []
+    for g in grupos:
+        itens = g["itens"][::-1]  # mais recente primeiro
+        por_site = list({n["fonte"]: n for n in g["itens"]}.values())[::-1]
+        principal = itens[0]
+        prontos.append({
+            **principal, "sites": por_site,
+            "resumo": next((n["resumo"] for n in itens if n["resumo"]), ""),
+            "marcas": [m for m in MARCAS if any(m in n["marcas"] for n in itens)],
+            "visto": min(n["visto"] for n in itens),
+        })
+    return sorted(prontos, key=lambda g: g["data"], reverse=True)
+
+
+def quando(iso):
+    d = datetime.fromisoformat(iso).astimezone(BRASILIA)
+    return f"{d.day}{'º' if d.day == 1 else ''} de {MESES[d.month - 1]} às {d:%Hh%M}"
+
+
+def artigo(g, destaque=False):
+    e = html.escape
+    n = len(g["sites"])
+    tamanho = "destaque" if destaque else f"t{min(n, 5)}"
+    marcas = "".join(f'<span class="marca">{e(m)}</span>' for m in g["marcas"])
+    resumo = f'<p class="resumo">{e(g["resumo"])}</p>' if g["resumo"] else ""
+    classe = limpo(g["plataforma"]).replace(" ", "-")
+    sites = ""
+    if n > 1:
+        links = " ".join(f'<a class="site" href="{e(s["url"])}" target="_blank" rel="noopener">{e(s["fonte"])}</a>'
+                         for s in g["sites"])
+        sites = f'<p class="sites">Em {n} sites: {links}</p>'
+    fonte = f', {e(g["fonte"])}' if n == 1 else ""
+    return f'''<article data-visto="{e(g["visto"])}">
+<h2 class="{tamanho}"><a class="abrir" href="{e(g["url"])}" target="_blank" rel="noopener">{e(g["titulo"])}</a></h2>
+{resumo}
+<p class="dados"><span class="nova" hidden>Nova</span><b class="{classe}">{e(g["plataforma"])}</b> {marcas}<time datetime="{e(g["data"])}">{quando(g["data"])}</time>{fonte}</p>
+{sites}
+</article>'''
+
+
+def pagina(grupos, agora):
+    recentes = [g for g in grupos if agora - datetime.fromisoformat(g["data"]) <= JANELA_DESTAQUE] or grupos
+    destaque = max(recentes, key=lambda g: (len(g["sites"]), g["data"]))
+    resto = [g for g in grupos if g is not destaque][:MAX_NOTICIAS - 1]
+    d = agora.astimezone(BRASILIA)
+    atualizado = f"{DIAS[d.weekday()]}, {quando(agora.isoformat())}"
+    corpo = "\n".join([artigo(destaque, True), *map(artigo, resto)])
+    return (RAIZ / "modelo.html").read_text("utf-8").replace("{{atualizado}}", atualizado).replace("{{noticias}}", corpo)
+
+
+def main():
+    agora = datetime.now(timezone.utc).replace(microsecond=0)
+    salvas = json.loads(DADOS.read_text("utf-8")) if DADOS.exists() else []
+    por_url = {n["url"]: n for n in salvas if datetime.fromisoformat(n["data"]) >= agora - GUARDAR}
+    funcionaram = 0
+    for fonte, (url, padrao) in FONTES.items():
+        try:
+            lidas = ler_feed(baixar(url), fonte, padrao, agora)
+        except Exception as erro:  # um site fora do ar não pode derrubar os outros
+            print(f"::warning::{fonte}: {type(erro).__name__}: {erro}")
+            continue
+        funcionaram += 1
+        print(f"{fonte}: {len(lidas)} notícias")
+        for n in lidas:
+            n["visto"] = por_url.get(n["url"], n)["visto"]
+            por_url[n["url"]] = n
+    if not funcionaram or not por_url:
+        sys.exit("Nenhum feed respondeu; a página no ar fica como está.")
+    noticias = sorted(por_url.values(), key=lambda n: (n["data"], n["url"]), reverse=True)
+    DADOS.write_text(json.dumps(noticias, ensure_ascii=False, indent=1) + "\n", "utf-8")
+    (RAIZ / "publico" / "index.html").write_text(pagina(agrupar(noticias), agora), "utf-8")
+
+
+if __name__ == "__main__":
+    main()
