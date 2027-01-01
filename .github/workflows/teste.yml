@@ -1,0 +1,13 @@
+name: Testar feeds (temporário)
+on:
+  push:
+    branches: [claude/teste-feeds]
+permissions:
+  contents: read
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 testar_feeds.py
