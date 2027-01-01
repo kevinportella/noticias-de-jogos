@@ -7,7 +7,7 @@ import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
-from email.utils import parsedate_to_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -20,7 +20,8 @@ JANELA_DESTAQUE = timedelta(hours=48)
 MAX_NOTICIAS = 40
 MAX_BYTES = 5_000_000
 
-# nome: (feed, plataforma padrão ou None)
+# nome: (feed, plataforma padrão). None: site que também fala de outros assuntos, só entra o que tem categoria de jogo.
+# "Multiplataforma": só fala de jogos, e a plataforma sai do título ou das categorias.
 FONTES = {
     "MeuPlayStation": ("https://meups.com.br/feed/", "PlayStation"),
     "PSX Brasil": ("https://psxbrasil.com.br/feed/", "PlayStation"),
@@ -29,6 +30,12 @@ FONTES = {
     "Universo Nintendo": ("https://universonintendo.com/feed/", "Switch"),
     "Flow Games": ("https://flowgames.gg/feed/", None),
     "Adrenaline": ("https://www.adrenaline.com.br/feed/", None),
+    "GameReporter": ("https://www.gamereporter.com.br/feed/", "Multiplataforma"),
+    "IndieBrasilis": ("https://indiebrasilis.com.br/?feed=rss2", "Multiplataforma"),
+    "Drops de Jogos": ("https://dropsdejogos.uai.com.br/categoria/noticias/indie/feed/", "Multiplataforma"),
+    "Controles Voadores": ("https://www.controlesvoadores.com.br/blog-feed.xml", "Multiplataforma"),
+    "Press Play Gaming": ("https://www.pressplaygaming.net/articles?format=rss", "Multiplataforma"),
+    "Indústria de Jogos": ("https://www.industriadejogos.com.br/noticias/?idioma=pt", "Multiplataforma"),
 }
 PLATAFORMAS = {
     "Steam Deck": r"steam deck",
@@ -58,7 +65,7 @@ COMUNS = set("""jogo jogos game games playstation ps4 ps5 nintendo switch pc ste
 ganha recebe traz lancado lancamento trailer data gratis lista todos dia ano janeiro fevereiro marco abril maio junho
 julho agosto setembro outubro novembro dezembro hoje feliz milhoes copias vendidas vendido marca oferta ofertas
 promocao menos r celebra celebrar chegada recompensa recompensas especial especiais atualizacao revela pode rumor tera
-resgate conta store epic versao oficial 2026 2027 2028 1 2 3 4 5 6 7 8 9 10""".split())
+resgate conta store epic versao oficial indie indies brasileiro brasileiros brasileira brasileiras br 2026 2027 2028 1 2 3 4 5 6 7 8 9 10""".split())
 ROMANOS = {"ii": "2", "iii": "3", "iv": "4", "vi": "6", "vii": "7", "viii": "8"}
 
 
@@ -97,7 +104,7 @@ def plataforma_de(titulo, categorias, padrao):
     if re.search(FORA, t):
         return None
     c = limpo(" | ".join(categorias))
-    if padrao:
+    if padrao not in (None, "Multiplataforma"):
         so_celular = re.search(FORA, c) and not any(re.search(r, c) for r in PLATAFORMAS.values())
         return None if so_celular else padrao
     nas_categorias = [p for p, r in PLATAFORMAS.items() if re.search(r, c)]
@@ -144,6 +151,23 @@ def ler_feed(xml, fonte, padrao, agora):
             "marcas": marcas_de(titulo, resumo, corpo),
         })
     return noticias
+
+
+def lista_para_rss(pagina):
+    """A Indústria de Jogos não tem feed: monta um com título, link e dia da lista pública de notícias."""
+    lidos = {limpo(f).replace(" ", "") for f in FONTES}
+    itens = []
+    for link, titulo, veiculo, dia in re.findall(
+            r'<a href="(/noticias/[^"]+)" class="sg-card-row-alvo".*?class="sg-card-row-name">(.*?)</div>'
+            r'\s*<div class="sg-card-row-sub">\s*(.*?)\s*·\s*(\d\d/\d\d/\d{4})\s*</div>', pagina, flags=re.S):
+        if limpo(texto_puro(veiculo)).replace(" ", "") in lidos:
+            continue  # a lista cita outros sites; o que já lemos direto não conta duas vezes
+        data = format_datetime(datetime.strptime(dia, "%d/%m/%Y").replace(tzinfo=BRASILIA))
+        itens.append(f"<item><title>{html.escape(texto_puro(titulo))}</title><pubDate>{data}</pubDate>"
+                     f"<link>https://www.industriadejogos.com.br{link}</link></item>")
+    if not itens:
+        raise ValueError("a lista de notícias mudou de formato ou está vazia")
+    return f"<rss><channel>{''.join(itens)}</channel></rss>"
 
 
 def baixar(url):
@@ -255,7 +279,10 @@ def main():
     funcionaram = 0
     for fonte, (url, padrao) in FONTES.items():
         try:
-            lidas = ler_feed(baixar(url), fonte, padrao, agora)
+            corpo = baixar(url)
+            if fonte == "Indústria de Jogos":
+                corpo = lista_para_rss(corpo.decode("utf-8", "replace"))
+            lidas = ler_feed(corpo, fonte, padrao, agora)
         except Exception as erro:  # um site fora do ar não pode derrubar os outros
             print(f"::warning::{fonte}: {type(erro).__name__}: {erro}")
             continue
