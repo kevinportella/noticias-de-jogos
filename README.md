@@ -2,7 +2,7 @@
 
 Site que junta notícias de PC, Steam Deck, PlayStation e Nintendo Switch, em português.
 
-A cada hora, o GitHub Actions roda `atualizar.py`, que lê os feeds RSS de 13 sites (em um deles, a lista pública de notícias), junta as notícias repetidas e publica a página no GitHub Pages. Não usa IA.
+Duas vezes por hora, o GitHub Actions roda `atualizar.py`, que lê os feeds RSS de 13 sites (em um deles, a lista pública de notícias), junta as notícias repetidas e publica a página no GitHub Pages. Não usa IA.
 
 - Mudar os sites: edite `FONTES` em `atualizar.py`.
 - Mudar o visual: edite `modelo.html`.
