@@ -237,7 +237,8 @@ def agrupar(noticias):
 
 def quando(iso):
     d = datetime.fromisoformat(iso).astimezone(BRASILIA)
-    return f"{d.day}{'º' if d.day == 1 else ''} de {MESES[d.month - 1]} às {d:%Hh%M}"
+    hora = f" às {d:%Hh%M}" if d.hour or d.minute else ""  # meia-noite em ponto: o site só informa o dia
+    return f"{d.day}{'º' if d.day == 1 else ''} de {MESES[d.month - 1]}{hora}"
 
 
 def artigo(g, destaque=False):

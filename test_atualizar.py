@@ -90,6 +90,7 @@ class Teste(unittest.TestCase):
         lidas = a.ler_feed(a.lista_para_rss(pagina), "Indústria de Jogos", "Multiplataforma", AGORA)
         self.assertEqual([("Capote & Cia", "https://www.industriadejogos.com.br/noticias/a/", "2026-12-31T03:00:00+00:00")],
                          [(n["titulo"], n["url"], n["data"]) for n in lidas])
+        self.assertEqual("31 de dezembro", a.quando(lidas[0]["data"]))  # sem hora inventada
         with self.assertRaises(ValueError):
             a.lista_para_rss("<html></html>")
 
