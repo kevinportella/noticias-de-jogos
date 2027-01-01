@@ -20,6 +20,9 @@ jobs:
       - uses: actions/checkout@v7
       - run: python3 -m unittest
       - run: python3 atualizar.py
+      - name: Mostrar as notícias lidas
+        if: github.event_name == 'pull_request'
+        run: cat noticias.json
       # Guardar as notícias também mantém o agendamento ativo: o GitHub o desliga após 60 dias sem commits.
       - name: Guardar notícias
         if: github.ref == 'refs/heads/main'
