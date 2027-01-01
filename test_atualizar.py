@@ -53,6 +53,8 @@ class Teste(unittest.TestCase):
                    "Jogadores descobrem pistas de possíveis expansões de GTA VI",
                    "Pokémon TCG Live terá recompensas especiais para celebrar a chegada de 2027",
                    "Marvel Rivals celebra chegada de 2027 com novas skins e recompensa exclusiva",
+                   "Melhores Jogos de 2026 – PSX Brasil",
+                   "Brasilcore: 5 jogos que transformam a cultura brasileira em videogame em 2026",
                    "Danganronpa 2×2 será lançado para Switch 2 e Switch em janeiro de 2027"]
         self.assertEqual(len(titulos), self.grupos(*titulos))
 
@@ -74,6 +76,23 @@ class Teste(unittest.TestCase):
             self.assertEqual([], a.ler_feed(feed(t), "x", "PC", AGORA), t)
         for t in ["Payday 3 está grátis na Epic Games Store", "Mouse: P.I. for Hire chega ao PS5", "Brasileiro transforma hub USB-C em dock do Switch 2"]:
             self.assertEqual(1, len(a.ler_feed(feed(t), "x", "PC", AGORA)), t)
+
+    def test_sites_indie_usam_as_categorias(self):
+        p = a.plataforma_de
+        self.assertEqual("PC", p("Rally Pop abre beta", ["Indie", "PC"], "Multiplataforma"))
+        self.assertEqual("Multiplataforma", p("A Mata Cobra", ["Indie News"], "Multiplataforma"))
+        self.assertIsNone(p("Crown Crawler chega em português", ["Indie", "Mobile"], "Multiplataforma"))
+
+    def test_lista_da_industria_de_jogos(self):
+        linha = ('<a href="/noticias/{0}/" class="sg-card-row-alvo" title="x"> <div class="sg-card-row-name">{1}</div> '
+                 '<div class="sg-card-row-sub"> {2} · 31/12/2026 </div> </a>')
+        pagina = linha.format("a", "Capote &amp; Cia", "Jornal dos Jogos") + linha.format("b", "Outra", "Indie Brasilis")
+        lidas = a.ler_feed(a.lista_para_rss(pagina), "Indústria de Jogos", "Multiplataforma", AGORA)
+        self.assertEqual([("Capote & Cia", "https://www.industriadejogos.com.br/noticias/a/", "2026-12-31T03:00:00+00:00")],
+                         [(n["titulo"], n["url"], n["data"]) for n in lidas])
+        self.assertEqual("31 de dezembro", a.quando(lidas[0]["data"]))  # sem hora inventada
+        with self.assertRaises(ValueError):
+            a.lista_para_rss("<html></html>")
 
     def test_marcas(self):
         self.assertEqual(["Rumor"], a.marcas_de("GTA VI já teria vendido 65 milhões", "", ""))
