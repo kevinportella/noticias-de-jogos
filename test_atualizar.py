@@ -51,8 +51,6 @@ class Teste(unittest.TestCase):
                    "Forza Horizon 6 chega ao PS5 em janeiro de 2027", "GTA VI já teria vendido mais de 65 milhões de cópias",
                    "Meccha Chameleon ultrapassa a marca de 22 milhões de cópias vendidas",
                    "Jogadores descobrem pistas de possíveis expansões de GTA VI",
-                   "Ofertas da Steam: veja 15 jogos por menos de R$ 60",
-                   "Jogos de PlayStation em oferta por menos de R$ 45 na Promoção de Férias",
                    "Pokémon TCG Live terá recompensas especiais para celebrar a chegada de 2027",
                    "Marvel Rivals celebra chegada de 2027 com novas skins e recompensa exclusiva",
                    "Danganronpa 2×2 será lançado para Switch 2 e Switch em janeiro de 2027"]
@@ -67,6 +65,14 @@ class Teste(unittest.TestCase):
         self.assertIsNone(p("Novo jogo para Android", ["Games"], None))
         self.assertIsNone(p("Pokémon Masters EX recebe nova dupla", ["Mobile", "Pokémon"], "Switch"))
         self.assertEqual("Switch", p("Pokémon Champions celebra", ["Mobile", "Switch"], "Switch"))
+
+    def test_tira_promocoes_sorteios_e_aparelhos(self):
+        for t in ["Ofertas da Steam: veja 15 jogos por menos de R$ 60", "Feliz 2027! Sorteios de jogos nesta notícia!",
+                  "Gift Cards Nintendo e Xbox em oferta na Nuuvem com cupom limitado",
+                  "Samsung apresenta monitores gamer gigantes de até 57 polegadas"]:
+            self.assertEqual([], a.ler_feed(feed(t), "x", "PC", AGORA), t)
+        for t in ["Payday 3 está grátis na Epic Games Store", "Brasileiro transforma hub USB-C em dock do Switch 2"]:
+            self.assertEqual(1, len(a.ler_feed(feed(t), "x", "PC", AGORA)), t)
 
     def test_marcas(self):
         self.assertEqual(["Rumor"], a.marcas_de("GTA VI já teria vendido 65 milhões", "", ""))
