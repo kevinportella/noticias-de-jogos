@@ -38,8 +38,8 @@ PLATAFORMAS = {
 }
 FORA = r"xbox|game pass|android|\bios\b|iphone|mobile|celular"
 # Promoções, sorteios e aparelhos: não são notícia de jogo. Jogo grátis continua entrando.
-ASSUNTO_FORA = (r"\bofertas?\b|\bpromoc(ao|oes)\b|\bdescontos?\b|\bcup(om|ons)\b|\bgift cards?\b|\bsorteios?\b"
-                r"|\bmonitor(es)?\b|\bnotebooks?\b|\bteclados?\b|\bmouses?\b|\bheadsets?\b|\bplacas? de video\b"
+ASSUNTO_FORA = (r"\bofertas?\b|\bpromoc(ao|oes)\b|\bdescontos?\b|\bcup(om|ons)\b|\bgift cards?\b|\bsorteios?\b|\bblack friday\b|\d% off\b"
+                r"|\bmonitor(es)?\b|\bnotebooks?\b|\bteclados?\b|\bmouses\b|\bmouse (gamer|sem fio|optico)\b|\bheadsets?\b|\bplacas? de video\b"
                 r"|\bplacas?[- ]mae\b|\bprocessador(es)?\b|\bssds?\b")
 MARCAS = {
     "Vazamento": r"\bvaz(a|am|ou|aram|ad[oa]s?|amentos?)\b|\bleaks?\b",

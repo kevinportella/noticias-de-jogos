@@ -69,9 +69,10 @@ class Teste(unittest.TestCase):
     def test_tira_promocoes_sorteios_e_aparelhos(self):
         for t in ["Ofertas da Steam: veja 15 jogos por menos de R$ 60", "Feliz 2027! Sorteios de jogos nesta notícia!",
                   "Gift Cards Nintendo e Xbox em oferta na Nuuvem com cupom limitado",
-                  "Samsung apresenta monitores gamer gigantes de até 57 polegadas"]:
+                  "Samsung apresenta monitores gamer gigantes de até 57 polegadas",
+                  "Black Friday chega à PS Store", "Novo mouse gamer da Logitech"]:
             self.assertEqual([], a.ler_feed(feed(t), "x", "PC", AGORA), t)
-        for t in ["Payday 3 está grátis na Epic Games Store", "Brasileiro transforma hub USB-C em dock do Switch 2"]:
+        for t in ["Payday 3 está grátis na Epic Games Store", "Mouse: P.I. for Hire chega ao PS5", "Brasileiro transforma hub USB-C em dock do Switch 2"]:
             self.assertEqual(1, len(a.ler_feed(feed(t), "x", "PC", AGORA)), t)
 
     def test_marcas(self):
