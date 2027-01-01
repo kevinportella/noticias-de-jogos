@@ -54,7 +54,7 @@ def mostrar(nome, url):
         print("   -", (i.findtext("pubDate") or "")[:16], "|", (i.findtext("title") or "").strip()[:110], "|", ", ".join(c.text or "" for c in i.findall("category"))[:80], "| resumo" if i.findtext("description") else "| sem resumo")
     return True
 
-for nome, (inicio, feed) in SITES.items():
+for nome, (inicio, feed) in (SITES.items() if __name__ == "__main__" else ()):
     print("==", nome)
     try:
         mostrar(nome, feed); continue
