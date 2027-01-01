@@ -37,6 +37,10 @@ PLATAFORMAS = {
     "PC": r"\bpc\b|steam\b|epic games|windows|geforce",
 }
 FORA = r"xbox|game pass|android|\bios\b|iphone|mobile|celular"
+# Promoções, sorteios e aparelhos: não são notícia de jogo. Jogo grátis continua entrando.
+ASSUNTO_FORA = (r"\bofertas?\b|\bpromoc(ao|oes)\b|\bdescontos?\b|\bcup(om|ons)\b|\bgift cards?\b|\bsorteios?\b|\bblack friday\b|\d% off\b"
+                r"|\bmonitor(es)?\b|\bnotebooks?\b|\bteclados?\b|\bmouses\b|\bmouse (gamer|sem fio|optico)\b|\bheadsets?\b|\bplacas? de video\b"
+                r"|\bplacas?[- ]mae\b|\bprocessador(es)?\b|\bssds?\b")
 MARCAS = {
     "Vazamento": r"\bvaz(a|am|ou|aram|ad[oa]s?|amentos?)\b|\bleaks?\b",
     "Rumor": r"\brumor(es)?\b|\bsupost[oa]s?\b|\bsupostamente\b|\bteriam?\b|\bestariam?\b",
@@ -78,6 +82,10 @@ def resumo_de(descricao, titulo):
     return t if len(t) <= 220 else t[:220].rsplit(" ", 1)[0].rstrip(",;:.") + "…"
 
 
+def fora_do_assunto(titulo):
+    return re.search(ASSUNTO_FORA, limpo(titulo)) is not None
+
+
 def plataforma_de(titulo, categorias, padrao):
     """Plataforma da notícia, ou None quando é só de Xbox ou celular."""
     t = limpo(titulo)
@@ -117,7 +125,7 @@ def ler_feed(xml, fonte, padrao, agora):
         titulo = texto_puro(item.findtext("title"))
         url = (item.findtext("link") or "").strip()
         categorias = [c.text or "" for c in item.findall("category")]
-        if not titulo or not re.match(r"https?://", url):
+        if not titulo or not re.match(r"https?://", url) or fora_do_assunto(titulo):
             continue
         if padrao is None and not any(re.search(r"\bgames?\b|\bjogos?\b", limpo(c)) for c in categorias):
             continue  # Adrenaline e Flow Games também publicam tecnologia e outros assuntos
@@ -242,7 +250,8 @@ def pagina(grupos, agora):
 def main():
     agora = datetime.now(timezone.utc).replace(microsecond=0)
     salvas = json.loads(DADOS.read_text("utf-8")) if DADOS.exists() else []
-    por_url = {n["url"]: n for n in salvas if datetime.fromisoformat(n["data"]) >= agora - GUARDAR}
+    por_url = {n["url"]: n for n in salvas
+               if datetime.fromisoformat(n["data"]) >= agora - GUARDAR and not fora_do_assunto(n["titulo"])}
     funcionaram = 0
     for fonte, (url, padrao) in FONTES.items():
         try:
