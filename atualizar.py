@@ -17,7 +17,7 @@ BRASILIA = ZoneInfo("America/Sao_Paulo")
 GUARDAR = timedelta(days=5)
 JANELA_REPETIDA = timedelta(hours=72)
 JANELA_DESTAQUE = timedelta(hours=48)
-MAX_NOTICIAS = 40
+MAX_NOTICIAS = 100
 MAX_BYTES = 5_000_000
 
 # nome: (feed, plataforma padrão). None: site que também fala de outros assuntos, só entra o que tem categoria de jogo.
