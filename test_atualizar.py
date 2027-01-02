@@ -1,5 +1,10 @@
+import shutil
+import tempfile
 import unittest
 from datetime import datetime, timezone
+from email.utils import format_datetime
+from pathlib import Path
+from unittest.mock import patch
 
 import atualizar as a
 
@@ -53,6 +58,8 @@ class Teste(unittest.TestCase):
                    "Jogadores descobrem pistas de possíveis expansões de GTA VI",
                    "Pokémon TCG Live terá recompensas especiais para celebrar a chegada de 2027",
                    "Marvel Rivals celebra chegada de 2027 com novas skins e recompensa exclusiva",
+                   "Lançamentos de jogos em janeiro de 2027 – veja lista!",
+                   "Lançamentos digitais até 06/Jan | Arcade Archives KUNG-FU TAIKUN é o destaque dos próximos dias",
                    "Melhores Jogos de 2026 – PSX Brasil",
                    "Brasilcore: 5 jogos que transformam a cultura brasileira em videogame em 2026",
                    "Danganronpa 2×2 será lançado para Switch 2 e Switch em janeiro de 2027"]
@@ -74,7 +81,9 @@ class Teste(unittest.TestCase):
                   "Samsung apresenta monitores gamer gigantes de até 57 polegadas",
                   "Black Friday chega à PS Store", "Novo mouse gamer da Logitech"]:
             self.assertEqual([], a.ler_feed(feed(t), "x", "PC", AGORA), t)
-        for t in ["Payday 3 está grátis na Epic Games Store", "Mouse: P.I. for Hire chega ao PS5", "Brasileiro transforma hub USB-C em dock do Switch 2"]:
+        for t in ["Payday 3 está grátis na Epic Games Store", "Mouse: P.I. for Hire chega ao PS5", "GTA VI no PC vai exigir SSD e 16 GB de RAM",
+                  "Requisitos de Until Dawn 2: placa de vídeo recomendada é a RTX 4070", "Diablo IV ganha suporte a monitor ultrawide no PS5",
+                  "Brasileiro transforma hub USB-C em dock do Switch 2"]:
             self.assertEqual(1, len(a.ler_feed(feed(t), "x", "PC", AGORA)), t)
 
     def test_sites_indie_usam_as_categorias(self):
@@ -104,6 +113,9 @@ class Teste(unittest.TestCase):
         novos, atualizados = a.ler_recomps(f, lista)
         self.assertEqual([("Holmcross", "Wild <Arms>")], [(r["nome"], r["original"]) for r in novos])
         self.assertEqual([("Metroid Dread Recomp", "0.8.1", "")], [(r["nome"], r["versao"], r["original"]) for r in atualizados])
+        ruins = ("<rss><item><title>New: Sem data</title><link>https://recomplauncher.com/game/a</link></item>"
+                 + item.format("Updated: Sem versão", "b", "https://recomplauncher.com/game/b") + "</rss>")
+        self.assertEqual(([], [("Sem versão", "")]), (lambda n, u: (n, [(r["nome"], r["versao"]) for r in u]))(*a.ler_recomps(ruins, "")))
         saida = a.secao_recomps(novos, atualizados)
         self.assertIn("baseado em Wild &lt;Arms&gt;", saida)
         self.assertEqual("", a.secao_recomps([], []))
@@ -126,6 +138,25 @@ class Teste(unittest.TestCase):
         self.assertNotIn("<script>alert", saida)
         self.assertRegex(saida, r'class="destaque"><a[^>]+>Zelda Aurora')
         self.assertIn("Em 2 sites", saida)
+
+    def test_site_fora_do_ar_nao_derruba_os_outros(self):
+        def baixar(url):
+            if url != "https://ok":
+                raise OSError("fora do ar")
+            return feed("Zelda Aurora revelado", data=format_datetime(datetime.now(timezone.utc)))
+
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            (raiz / "publico").mkdir()
+            shutil.copy(a.RAIZ / "modelo.html", raiz)
+            fontes = {"Fora": ("https://fora", "PC"), "Ok": ("https://ok", "PC")}
+            with patch.multiple(a, RAIZ=raiz, DADOS=raiz / "noticias.json", FONTES=fontes, baixar=baixar), patch("builtins.print"):
+                a.main()
+                self.assertIn("Zelda Aurora", (raiz / "publico" / "index.html").read_text("utf-8"))
+                del fontes["Ok"]
+                (raiz / "noticias.json").unlink()
+                with self.assertRaises(SystemExit):  # nenhum respondeu: não publica página vazia
+                    a.main()
 
 
 if __name__ == "__main__":
