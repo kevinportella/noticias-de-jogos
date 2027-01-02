@@ -64,13 +64,15 @@ a:focus-visible{outline:none}
 </main>
 </div>
 <script>
-// "Hoje" e "Ontem" no fuso do aparelho, para não ficarem errados se a página envelhecer.
+// Datas no fuso do aparelho. Sem JavaScript, ficam no horário de Brasília.
 const dia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 document.querySelectorAll('time').forEach((t) => {
   const d = new Date(t.dateTime);
   const atras = Math.round((dia(new Date()) - dia(d)) / 864e5);
+  const data = ['Hoje', 'Ontem'][atras] ?? d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1º ');
   const hora = String(d.getHours()).padStart(2, '0') + 'h' + String(d.getMinutes()).padStart(2, '0');
-  if (atras === 0 || atras === 1) t.textContent = (atras ? 'Ontem' : 'Hoje') + (t.textContent.includes(' às ') ? ' às ' + hora : '');
+  const texto = data + (t.textContent.includes(' às ') ? ' às ' + hora : '');
+  t.textContent = t.closest('.atualizado') ? texto.toLowerCase() : texto;
 });
 // Novas desde a última visita. Reabrir em menos de 30 minutos conta como a mesma visita.
 try {

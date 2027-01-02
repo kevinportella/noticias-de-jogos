@@ -46,10 +46,13 @@ PLATAFORMAS = {
     "PC": r"\bpc\b|steam\b|epic games|windows|geforce",
 }
 FORA = r"xbox|game pass|android|\bios\b|iphone|mobile|celular"
-# Promoções, sorteios e aparelhos: não são notícia de jogo. Jogo grátis continua entrando.
+# Promoções, sorteios e anúncios de aparelhos: não são notícia de jogo. Jogo grátis continua entrando,
+# e notícia de jogo que só cita um aparelho ("GTA VI vai exigir SSD") também.
 ASSUNTO_FORA = (r"\bofertas?\b|\bpromoc(ao|oes)\b|\bdescontos?\b|\bcup(om|ons)\b|\bgift cards?\b|\bsorteios?\b|\bblack friday\b|\d% off\b"
-                r"|\bmonitor(es)?\b|\bnotebooks?\b|\bteclados?\b|\bmouses\b|\bmouse (gamer|sem fio|optico)\b|\bheadsets?\b|\bplacas? de video\b"
-                r"|\bplacas?[- ]mae\b|\bprocessador(es)?\b|\bssds?\b")
+                r"|\bmonitores\b|\b(monitor|notebook|teclado|mouse|headset)s? (gamer|sem fio|mecanico|optico)s?\b"
+                r"|\bnov[oa]s? (placas? de video|processador(es)?|ssds?)\b|\bplacas?[- ]mae\b"
+                # Sem "mouse": "Mouse: P.I. for Hire" é um jogo.
+                r"|\b(lanca|anuncia|apresenta|revela)m? (uma? |os? |as? )?(notebook|teclado|monitor|headset|processador|ssd|placa de video)\b")
 MARCAS = {
     "Vazamento": r"\bvaz(a|am|ou|aram|ad[oa]s?|amentos?)\b|\bleaks?\b",
     "Rumor": r"\brumor(es)?\b|\bsupost[oa]s?\b|\bsupostamente\b|\bteriam?\b|\bestariam?\b",
@@ -57,7 +60,6 @@ MARCAS = {
     "Bloomberg": r"\bbloomberg\b",
 }
 MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
-DIAS = "Segunda-feira Terça-feira Quarta-feira Quinta-feira Sexta-feira Sábado Domingo".split()
 
 VAZIAS = set("""a o as os um uma de do da dos das em no na nos nas e ou que com para por pelo pela ao aos se sua seu
 seus suas mais ja nao ser sera foi tem ter esta este isso como sobre ate apos entre novo nova novos novas veja confira
@@ -65,7 +67,7 @@ diz the of and""".split())
 # Aparecem em muitos títulos: contam pouco para dizer que duas notícias são a mesma.
 COMUNS = set("""jogo jogos game games playstation ps4 ps5 nintendo switch pc steam xbox sony anunciado anuncia chega
 ganha recebe traz lancado lancamento trailer data gratis lista todos dia ano janeiro fevereiro marco abril maio junho
-julho agosto setembro outubro novembro dezembro hoje feliz milhoes copias vendidas vendido marca oferta ofertas
+julho agosto setembro outubro novembro dezembro hoje feliz milhoes copias lancamentos vendidas vendido marca oferta ofertas
 promocao menos r celebra celebrar chegada recompensa recompensas especial especiais atualizacao revela pode rumor tera
 resgate conta store epic versao oficial brasil indie indies brasileiro brasileiros brasileira brasileiras br 2026 2027 2028 1 2 3 4 5 6 7 8 9 10""".split())
 ROMANOS = {"ii": "2", "iii": "3", "iv": "4", "vi": "6", "vii": "7", "viii": "8"}
@@ -192,16 +194,18 @@ def ler_recomps(feed, lista):
         url = (item.findtext("link") or "").strip()
         if tipo not in ("New", "Updated") or not url.startswith(RECOMPS + "/game/") or re.search(r"android|\bios\b", limpo(nome)):
             continue
-        versao = ""
-        if tipo == "Updated":
-            versao = (item.findtext("guid") or "").rpartition(":")[2]
-            nome = nome.removesuffix(versao).strip()
+        try:
+            data = parsedate_to_datetime(item.findtext("pubDate")).astimezone(timezone.utc).isoformat()
+        except (TypeError, ValueError):
+            continue
+        guid = (item.findtext("guid") or "").split(":", 2)  # upd:jogo:versão
+        versao = guid[2] if guid[0] == "upd" and len(guid) == 3 else ""
+        nome = nome.removesuffix(versao).strip()
         original = originais.get(url.removeprefix(RECOMPS), "")
         if limpo(original) in limpo(nome):
             original = ""
-        (atualizados if versao else novos).append({
-            "nome": nome, "url": url, "versao": versao, "original": original,
-            "data": parsedate_to_datetime(item.findtext("pubDate")).astimezone(timezone.utc).isoformat()})
+        (atualizados if tipo == "Updated" else novos).append({
+            "nome": nome, "url": url, "versao": versao, "original": original, "data": data})
     return novos, atualizados
 
 
@@ -317,8 +321,7 @@ def pagina(grupos, agora, recomps=""):
     recentes = [g for g in grupos if agora - datetime.fromisoformat(g["data"]) <= JANELA_DESTAQUE] or grupos
     destaque = max(recentes, key=lambda g: (len(g["sites"]), g["data"]))
     resto = [g for g in grupos if g is not destaque][:MAX_NOTICIAS - 1]
-    d = agora.astimezone(BRASILIA)
-    atualizado = f"{DIAS[d.weekday()].lower()}, {quando(agora.isoformat())}"
+    atualizado = f'<time datetime="{agora.isoformat()}">{quando(agora.isoformat())}</time>'
     corpo = "\n".join([artigo(destaque, True), recomps, *map(artigo, resto)])
     return (RAIZ / "modelo.html").read_text("utf-8").replace("{{atualizado}}", atualizado).replace("{{noticias}}", corpo)
 
