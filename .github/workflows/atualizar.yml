@@ -75,8 +75,8 @@ jobs:
             echo "::error::O ambiente espera está sem o Wait timer de 30 minutos. Parando para não rodar sem pausa."
             exit 1
           fi
-          ultima=$(gh run list --workflow atualizar.yml --branch main --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [ "$ultima" != "$GITHUB_RUN_ID" ]; then
+          ultima=$(gh run list --workflow atualizar.yml --branch main --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+          if [ "$ultima" -gt "$GITHUB_RUN_ID" ]; then
             echo "Já existe uma atualização mais nova, e ela marca a próxima."
             exit 0
           fi
