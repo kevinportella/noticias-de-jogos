@@ -94,6 +94,20 @@ class Teste(unittest.TestCase):
         with self.assertRaises(ValueError):
             a.lista_para_rss("<html></html>")
 
+    def test_recomps(self):
+        item = ("<item><title>{0}</title><link>https://recomplauncher.com/game/{1}</link><guid>{2}</guid>"
+                "<pubDate>Fri, 01 Jan 2027 12:00:00 +0000</pubDate></item>")
+        f = "<rss><channel>" + item.format("New: Holmcross", "holmcross", "new:holmcross:live") + item.format(
+            "Updated: Metroid Dread Recomp 0.8.1", "dread", "upd:dread:0.8.1") + item.format(
+            "New: PlutoAndroid", "pluto", "new:pluto:live") + "</channel></rss>"
+        lista = '<li><a href="/game/holmcross">Holmcross</a> — Wild &lt;Arms&gt;</li><li><a href="/game/dread">X</a> — Metroid Dread</li>'
+        novos, atualizados = a.ler_recomps(f, lista)
+        self.assertEqual([("Holmcross", "Wild <Arms>")], [(r["nome"], r["original"]) for r in novos])
+        self.assertEqual([("Metroid Dread Recomp", "0.8.1", "")], [(r["nome"], r["versao"], r["original"]) for r in atualizados])
+        saida = a.secao_recomps(novos, atualizados)
+        self.assertIn("baseado em Wild &lt;Arms&gt;", saida)
+        self.assertEqual("", a.secao_recomps([], []))
+
     def test_marcas(self):
         self.assertEqual(["Rumor"], a.marcas_de("GTA VI já teria vendido 65 milhões", "", ""))
         self.assertEqual(["Vazamento", "Bloomberg"], a.marcas_de("KOTOR quase saiu do TGA após vazamento", "", "Segundo a Bloomberg"))

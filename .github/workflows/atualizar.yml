@@ -23,7 +23,9 @@ jobs:
       - run: python3 atualizar.py
       - name: Mostrar as notícias lidas
         if: github.event_name == 'pull_request'
-        run: cat noticias.json
+        run: |
+          cat noticias.json
+          sed -n '/<section class="recomps"/,/<\/section>/p' publico/index.html
       # Guardar as notícias também mantém o agendamento ativo: o GitHub o desliga após 60 dias sem commits.
       - name: Guardar notícias
         if: github.ref == 'refs/heads/main'
