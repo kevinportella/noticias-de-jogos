@@ -227,7 +227,7 @@ def secao_recomps(novos, atualizados):
         return ""
     return f'''<section class="recomps" aria-labelledby="recomps">
 <h2 id="recomps">Recomps</h2>
-<p>Jogos de console que fãs levaram para o PC. Lista do <a href="{RECOMPS}/all" target="_blank" rel="noopener">Recomp Launcher</a>.</p>
+<p>Jogos que fãs refizeram para rodar direto no PC. Lista do <a href="{RECOMPS}/all" target="_blank" rel="noopener">Recomp Launcher</a>.</p>
 <div class="colunas">{coluna("Novos", novos)}{coluna("Atualizados", atualizados)}</div>
 </section>'''
 
