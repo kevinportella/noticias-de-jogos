@@ -49,7 +49,8 @@ FORA = r"xbox|game pass|android|\bios\b|iphone|mobile|celular"
 # Promoções, sorteios e anúncios de aparelhos: não são notícia de jogo. Jogo grátis continua entrando,
 # e notícia de jogo que só cita um aparelho ("GTA VI vai exigir SSD") também.
 ASSUNTO_FORA = (r"\bofertas?\b|\bpromoc(ao|oes)\b|\bdescontos?\b|\bcup(om|ons)\b|\bgift cards?\b|\bsorteios?\b|\bblack friday\b|\d% off\b"
-                r"|\bmonitores\b|\b(monitor|notebook|teclado|mouse|headset)s? (gamer|sem fio|mecanico|optico)s?\b")
+                r"|\bmonitores\b|\b(monitor|notebook|teclado|mouse|headset)s? (gamer|sem fio|mecanico|optico)s?\b"
+                r"|\bnov[oa]s? (placas? de video|processador(es)?|ssds?)\b")
 MARCAS = {
     "Vazamento": r"\bvaz(a|am|ou|aram|ad[oa]s?|amentos?)\b|\bleaks?\b",
     "Rumor": r"\brumor(es)?\b|\bsupost[oa]s?\b|\bsupostamente\b|\bteriam?\b|\bestariam?\b",
