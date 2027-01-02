@@ -37,6 +37,8 @@ FONTES = {
     "Press Play Gaming": ("https://www.pressplaygaming.net/articles?format=rss", "Multiplataforma"),
     "Indústria de Jogos": ("https://www.industriadejogos.com.br/noticias/?idioma=pt", "Multiplataforma"),
 }
+RECOMPS = "https://recomplauncher.com"
+RECOMPS_VISIVEIS = 5
 PLATAFORMAS = {
     "Steam Deck": r"steam deck",
     "PlayStation": r"playstation|ps ?[456]\b|ps plus|state of play",
@@ -181,6 +183,55 @@ def baixar(url):
     return corpo
 
 
+def ler_recomps(feed, lista):
+    """Recomps novos e atualizados do Recomp Launcher. O feed não diz qual é o jogo original; a lista completa diz."""
+    originais = {u: html.unescape(o) for u, o in re.findall(r'<a href="(/game/[^"]+)">[^<]*</a> — ([^<]+)</li>', lista)}
+    novos, atualizados = [], []
+    for item in ET.fromstring(feed).iter("item"):
+        tipo, _, nome = texto_puro(item.findtext("title")).partition(": ")
+        url = (item.findtext("link") or "").strip()
+        if tipo not in ("New", "Updated") or not url.startswith(RECOMPS + "/game/") or re.search(r"android|\bios\b", limpo(nome)):
+            continue
+        versao = ""
+        if tipo == "Updated":
+            versao = (item.findtext("guid") or "").rpartition(":")[2]
+            nome = nome.removesuffix(versao).strip()
+        original = originais.get(url.removeprefix(RECOMPS), "")
+        if limpo(original) in limpo(nome):
+            original = ""
+        (atualizados if versao else novos).append({
+            "nome": nome, "url": url, "versao": versao, "original": original,
+            "data": parsedate_to_datetime(item.findtext("pubDate")).astimezone(timezone.utc).isoformat()})
+    return novos, atualizados
+
+
+def secao_recomps(novos, atualizados):
+    e = html.escape
+
+    def linha(r):
+        d = datetime.fromisoformat(r["data"]).astimezone(BRASILIA)
+        dia = f'<time datetime="{e(r["data"])}">{d.day}{"º" if d.day == 1 else ""} de {MESES[d.month - 1]}</time>'
+        partes = [dia, r["versao"] and f'versão {e(r["versao"])}', r["original"] and f'baseado em {e(r["original"])}']
+        return (f'<li><a href="{e(r["url"])}" target="_blank" rel="noopener">{e(r["nome"])}</a>'
+                f'<span>{", ".join(p for p in partes if p)}</span></li>')
+
+    def coluna(titulo, itens):
+        if not itens:
+            return ""
+        linhas = [linha(r) for r in itens]
+        mais = linhas[RECOMPS_VISIVEIS:]
+        resto = f'<details><summary>Ver mais {len(mais)}</summary><ul>{"".join(mais)}</ul></details>' if mais else ""
+        return f'<div><h3>{titulo}</h3><ul>{"".join(linhas[:RECOMPS_VISIVEIS])}</ul>{resto}</div>'
+
+    if not novos and not atualizados:
+        return ""
+    return f'''<section class="recomps" aria-labelledby="recomps">
+<h2 id="recomps">Recomps</h2>
+<p>Jogos que fãs refizeram para rodar direto no PC. Lista do <a href="{RECOMPS}/all" target="_blank" rel="noopener">Recomp Launcher</a>.</p>
+<div class="colunas">{coluna("Novos", novos)}{coluna("Atualizados", atualizados)}</div>
+</section>'''
+
+
 def palavras(titulo):
     """Peso de cada palavra do título e quais são nomes próprios (escritas com maiúscula)."""
     t = re.sub(r"playstation plus|ps plus", "Pplus", titulo, flags=re.I)
@@ -262,13 +313,13 @@ def artigo(g, destaque=False):
 </article>'''
 
 
-def pagina(grupos, agora):
+def pagina(grupos, agora, recomps=""):
     recentes = [g for g in grupos if agora - datetime.fromisoformat(g["data"]) <= JANELA_DESTAQUE] or grupos
     destaque = max(recentes, key=lambda g: (len(g["sites"]), g["data"]))
     resto = [g for g in grupos if g is not destaque][:MAX_NOTICIAS - 1]
     d = agora.astimezone(BRASILIA)
     atualizado = f"{DIAS[d.weekday()].lower()}, {quando(agora.isoformat())}"
-    corpo = "\n".join([artigo(destaque, True), *map(artigo, resto)])
+    corpo = "\n".join([artigo(destaque, True), recomps, *map(artigo, resto)])
     return (RAIZ / "modelo.html").read_text("utf-8").replace("{{atualizado}}", atualizado).replace("{{noticias}}", corpo)
 
 
@@ -296,7 +347,14 @@ def main():
         sys.exit("Nenhum feed respondeu; a página no ar fica como está.")
     noticias = sorted(por_url.values(), key=lambda n: (n["data"], n["url"]), reverse=True)
     DADOS.write_text(json.dumps(noticias, ensure_ascii=False, indent=1) + "\n", "utf-8")
-    (RAIZ / "publico" / "index.html").write_text(pagina(agrupar(noticias), agora), "utf-8")
+    try:
+        novos, atualizados = ler_recomps(baixar(f"{RECOMPS}/feed.xml"), baixar(f"{RECOMPS}/all").decode("utf-8", "replace"))
+        print(f"Recomps: {len(novos)} novos, {len(atualizados)} atualizados")
+        recomps = secao_recomps(novos, atualizados)
+    except Exception as erro:  # shortcut: sem resposta, a seção some até a próxima rodada; guardar os dados se isso for comum
+        print(f"::warning::Recomps: {type(erro).__name__}: {erro}")
+        recomps = ""
+    (RAIZ / "publico" / "index.html").write_text(pagina(agrupar(noticias), agora, recomps), "utf-8")
 
 
 if __name__ == "__main__":
