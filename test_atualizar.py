@@ -80,9 +80,9 @@ class Teste(unittest.TestCase):
                   "Gift Cards Nintendo e Xbox em oferta na Nuuvem com cupom limitado",
                   "Samsung apresenta monitores gamer gigantes de até 57 polegadas",
                   "Black Friday chega à PS Store", "Novo mouse gamer da Logitech",
-                  "ASUS anuncia placa-mãe para Ryzen", "NVIDIA anuncia uma nova placa de vídeo GeForce RTX 5070"]:
+                  "ASUS anuncia placa-mãe para Ryzen", "Asus lança notebook com RTX 4090", "NVIDIA anuncia uma nova placa de vídeo GeForce RTX 5070"]:
             self.assertEqual([], a.ler_feed(feed(t), "x", "PC", AGORA), t)
-        for t in ["Payday 3 está grátis na Epic Games Store", "Mouse: P.I. for Hire chega ao PS5", "GTA VI no PC vai exigir SSD e 16 GB de RAM",
+        for t in ["Payday 3 está grátis na Epic Games Store", "Mouse: P.I. for Hire chega ao PS5", "Estúdio lança Mouse: P.I. for Hire no PC", "Fortnite ganha suporte a teclado no Switch", "GTA VI no PC vai exigir SSD e 16 GB de RAM",
                   "Requisitos de Until Dawn 2: placa de vídeo recomendada é a RTX 4070", "Diablo IV ganha suporte a monitor ultrawide no PS5",
                   "Brasileiro transforma hub USB-C em dock do Switch 2"]:
             self.assertEqual(1, len(a.ler_feed(feed(t), "x", "PC", AGORA)), t)
